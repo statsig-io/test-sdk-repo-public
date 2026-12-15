@@ -36,14 +36,14 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Generate GitHub App Token
         id: app-token
-        uses: tibdex/github-app-token@v2
+        uses: tibdex/github-app-token@3beb63f4bd073e61482598c45c71c1019b59b73a # v2.1.0
         with:
           app_id: ${{ env.GH_APP_ID }}
           private_key: ${{ env.GH_APP_PRIVATE_KEY }}
@@ -51,24 +51,33 @@ jobs:
       - name: Extract variables
         id: vars
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_BODY: ${{ inputs.body || '' }}
+          INPUT_TARGET_SHA: ${{ inputs.target_sha || '' }}
+          INPUT_TAG: ${{ inputs.tag || '' }}
+          PR_TITLE: ${{ github.event.pull_request.title || '' }}
+          PR_REF: ${{ github.event.pull_request.head.ref || '' }}
+          PR_BODY: ${{ github.event.pull_request.body || '' }}
+          PR_MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha || '' }}
         run: |
           set -euo pipefail
 
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             TITLE=""
             REF=""
-            BODY="${{ inputs.body || '' }}"
-            MERGE_SHA="${{ inputs.target_sha || '' }}"
+            BODY="$INPUT_BODY"
+            MERGE_SHA="$INPUT_TARGET_SHA"
             if [ -z "$MERGE_SHA" ]; then
               git fetch origin stable --depth=1
               MERGE_SHA="$(git rev-parse origin/stable)"
             fi
-            TAG="${{ inputs.tag }}"
+            TAG="$INPUT_TAG"
           else
-            TITLE="${{ github.event.pull_request.title }}"
-            REF="${{ github.event.pull_request.head.ref }}"
-            BODY="${{ github.event.pull_request.body || '' }}"
-            MERGE_SHA="${{ github.event.pull_request.merge_commit_sha }}"
+            TITLE="$PR_TITLE"
+            REF="$PR_REF"
+            BODY="$PR_BODY"
+            MERGE_SHA="$PR_MERGE_SHA"
 
             TAG="$(echo "$REF" | sed -n 's#.*releases/\(.*\)#\1#p')"
             if [ -z "$TAG" ]; then
@@ -86,17 +95,21 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Set up authenticated git remote (GitHub App)
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
         run: |
           git config user.name  "statsig-kong[bot]"
           git config user.email "statsig-kong[bot]@users.noreply.github.com"
-          git remote set-url origin "https://x-access-token:${{ steps.app-token.outputs.token }}@github.com/${{ github.repository }}.git"
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
 
       - name: Create Tag (idempotent)
         shell: bash
+        env:
+          TAG: ${{ steps.vars.outputs.tag }}
+          SHA: ${{ steps.vars.outputs.merge_sha }}
         run: |
           set -euo pipefail
-          TAG="${{ steps.vars.outputs.tag }}"
-          SHA="${{ steps.vars.outputs.merge_sha }}"
 
           if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
             echo "Tag $TAG already exists. Skipping tag creation."
@@ -106,7 +119,7 @@ jobs:
           fi
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ steps.vars.outputs.tag }}
           target_commitish: ${{ steps.vars.outputs.merge_sha }}
@@ -119,12 +132,12 @@ jobs:
         shell: bash
         env:
             GH_TOKEN: ${{ steps.app-token.outputs.token }}
+            TAG: ${{ steps.vars.outputs.tag }}    # e.g. v0.7.4-rc.2508202203
+            REPO: ${{ github.repository }}
         run: |
             set -euo pipefail
         
-            TAG="${{ steps.vars.outputs.tag }}"    # e.g. v0.7.4-rc.2508202203
             VERSION="$TAG" 
-            REPO="${{ github.repository }}"
             BR="bump/versions-${TAG}"
         
             echo "Tag: $TAG"
