@@ -9,8 +9,13 @@ jobs:
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - name: Print event info
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          IS_PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
-          echo "event_name=${{ github.event_name }}"
-          echo "event_action=${{ github.event.action }}"
-          echo "release_tag=${{ github.event.release.tag_name }}"
-          echo "is_prerelease=${{ github.event.release.prerelease }}"
+          echo "event_name=$EVENT_NAME"
+          echo "event_action=$EVENT_ACTION"
+          echo "release_tag=$RELEASE_TAG"
+          echo "is_prerelease=$IS_PRERELEASE"
